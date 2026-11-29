@@ -1,5 +1,12 @@
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBody,
+  ApiOperation,
+  ApiProperty,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import { IsEmail } from 'class-validator';
 import { AuthService } from './auth.service';
 import {
   RegisterDto,
@@ -10,6 +17,16 @@ import {
   VerifyOtpDto,
   ResetPasswordDto,
 } from './dto';
+
+// TEMP TEST ONLY — remove or comment out before deploying to production
+class ImpersonateDto {
+  @ApiProperty({
+    description: 'Email address of the existing user to impersonate',
+    example: 'admin@shantisangha.com',
+  })
+  @IsEmail({}, { message: 'Please enter a valid email address' })
+  email: string;
+}
 
 @ApiTags('Authentication')
 @Controller('auth')
@@ -148,6 +165,29 @@ export class AuthController {
     const data = await this.authService.resetPassword(dto);
     return {
       message: 'Password reset successfully',
+      data,
+    };
+  }
+
+  // TEMP TEST ONLY — remove or comment out before deploying to production
+  @Post('impersonate')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      '[TEMP/TEST] Get tokens for a user by email — remove before production',
+  })
+  @ApiBody({ type: ImpersonateDto })
+  @ApiResponse({
+    status: 200,
+    description:
+      'Impersonation successful. Returns accessToken and refreshToken.',
+  })
+  @ApiResponse({ status: 400, description: 'Validation failed.' })
+  @ApiResponse({ status: 404, description: 'User not found' })
+  async impersonate(@Body() dto: ImpersonateDto) {
+    const data = await this.authService.impersonate(dto.email);
+    return {
+      message: 'Impersonation successful!',
       data,
     };
   }

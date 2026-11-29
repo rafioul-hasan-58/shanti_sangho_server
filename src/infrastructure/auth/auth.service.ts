@@ -515,4 +515,24 @@ export class AuthService {
       email: user.email,
     };
   }
+
+  // TEMP TEST ONLY — remove or comment out before deploying to production
+  /**
+   * Generate access and refresh tokens for an existing user by email without password check.
+   */
+  async impersonate(email: string) {
+    const normalizedEmail = email.toLowerCase().trim();
+    const user = await this.membersRepository.findByEmail(normalizedEmail);
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    const { accessToken, refreshToken } = this.generateTokens(user);
+
+    return {
+      accessToken,
+      refreshToken,
+    };
+  }
 }
