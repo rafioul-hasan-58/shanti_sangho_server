@@ -61,6 +61,7 @@ describe('AuthService', () => {
     phoneVerified: false,
     adminVerified: false,
     dateOfBirth: null,
+    preferredLanguage: 'bn',
     googleId: null,
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -132,10 +133,32 @@ describe('AuthService', () => {
         'test@example.com',
       );
       expect(usersRepository.create).toHaveBeenCalled();
-      expect(result).toEqual({
-        accessToken: 'mock_jwt_token',
-        refreshToken: 'mock_jwt_token',
+      expect(result.accessToken).toBe('mock_jwt_token');
+      expect(result.refreshToken).toBe('mock_jwt_token');
+      expect(result.user.preferredLanguage).toBe('bn');
+      expect('password' in result.user).toBe(false);
+    });
+
+    it('should normalize preferredLanguage when registering', async () => {
+      usersRepository.findByEmail.mockResolvedValue(null);
+      usersRepository.create.mockResolvedValue({
+        ...mockUser,
+        preferredLanguage: 'en',
       });
+
+      const result = await service.register({
+        fullName: 'Test User',
+        email: 'test@example.com',
+        password: 'password123',
+        preferredLanguage: 'EN' as unknown as 'en',
+      });
+
+      expect(usersRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          preferredLanguage: 'en',
+        }),
+      );
+      expect(result.user.preferredLanguage).toBe('en');
     });
 
     it('should throw ConflictException if email already exists', async () => {
@@ -164,10 +187,11 @@ describe('AuthService', () => {
         password: 'password123',
       });
 
-      expect(result).toEqual({
-        accessToken: 'mock_jwt_token',
-        refreshToken: 'mock_jwt_token',
-      });
+      expect(result.accessToken).toBe('mock_jwt_token');
+      expect(result.refreshToken).toBe('mock_jwt_token');
+      expect(result.user.id).toBe(mockUser.id);
+      expect(result.user.preferredLanguage).toBe('bn');
+      expect('password' in result.user).toBe(false);
     });
 
     it('should throw UnauthorizedException if user not found', async () => {
@@ -228,10 +252,10 @@ describe('AuthService', () => {
         token: mockJwt,
       });
 
-      expect(result).toEqual({
-        accessToken: 'mock_jwt_token',
-        refreshToken: 'mock_jwt_token',
-      });
+      expect(result.accessToken).toBe('mock_jwt_token');
+      expect(result.refreshToken).toBe('mock_jwt_token');
+      expect(result.user.preferredLanguage).toBe('bn');
+      expect('password' in result.user).toBe(false);
     });
 
     it('should create new user via Google token if not existing', async () => {
@@ -299,6 +323,7 @@ describe('AuthService', () => {
       expect(result.accessToken).toBe('mock_jwt_token');
       expect(result.refreshToken).toBe('mock_jwt_token');
       expect(result.user.email).toBe('test@example.com');
+      expect(result.user.preferredLanguage).toBe('bn');
     });
 
     it('should throw UnauthorizedException if refresh token is missing', async () => {
@@ -483,6 +508,33 @@ describe('AuthService', () => {
           newPassword: 'newPassword123',
         }),
       ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('impersonate', () => {
+    it('should return tokens and sanitized user with preferredLanguage', async () => {
+      usersRepository.findByEmail.mockResolvedValue({
+        ...mockUser,
+        preferredLanguage: 'en',
+      });
+
+      const result = await service.impersonate('Test@example.com');
+
+      expect(usersRepository.findByEmail).toHaveBeenCalledWith(
+        'test@example.com',
+      );
+      expect(result.accessToken).toBe('mock_jwt_token');
+      expect(result.refreshToken).toBe('mock_jwt_token');
+      expect(result.user.preferredLanguage).toBe('en');
+      expect('password' in result.user).toBe(false);
+    });
+
+    it('should throw NotFoundException when user does not exist', async () => {
+      usersRepository.findByEmail.mockResolvedValue(null);
+
+      await expect(service.impersonate('missing@example.com')).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 });

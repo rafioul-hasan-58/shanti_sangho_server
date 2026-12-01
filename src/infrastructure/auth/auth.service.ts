@@ -20,7 +20,10 @@ import {
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { MembersRepository } from '../../modules/members/members.repository';
-import { sanitizeMember } from '../../modules/members/members.utils';
+import {
+  normalizePreferredLanguage,
+  sanitizeMember,
+} from '../../modules/members/members.utils';
 import { MailService } from '../mail/mail.service';
 import {
   RegisterDto,
@@ -185,6 +188,19 @@ export class AuthService {
       payload.dateOfBirth !== undefined ? payload.dateOfBirth : payload.dob;
     const dateOfBirth = dobValue ? new Date(dobValue) : null;
 
+    let preferredLanguage: 'bn' | 'en' = 'bn';
+    if (payload.preferredLanguage !== undefined) {
+      const normalizedLanguage = normalizePreferredLanguage(
+        payload.preferredLanguage,
+      );
+      if (!normalizedLanguage) {
+        throw new BadRequestException(
+          'preferredLanguage must be either "bn" or "en"',
+        );
+      }
+      preferredLanguage = normalizedLanguage;
+    }
+
     const user = await this.membersRepository.create({
       fullName,
       email,
@@ -203,6 +219,7 @@ export class AuthService {
       facebookProfile: payload.facebookProfile || null,
       profileImage: payload.profileImage || null,
       dateOfBirth,
+      preferredLanguage,
       role: Role.USER,
       status: UserStatus.ACTIVE,
       authProvider: AuthProvider.EMAIL,
@@ -213,6 +230,7 @@ export class AuthService {
     return {
       accessToken,
       refreshToken,
+      user: sanitizeMember(user),
     };
   }
 
@@ -241,6 +259,7 @@ export class AuthService {
     return {
       accessToken,
       refreshToken,
+      user: sanitizeMember(user),
     };
   }
 
@@ -321,6 +340,7 @@ export class AuthService {
     return {
       accessToken,
       refreshToken,
+      user: sanitizeMember(user),
     };
   }
 
@@ -533,6 +553,7 @@ export class AuthService {
     return {
       accessToken,
       refreshToken,
+      user: sanitizeMember(user),
     };
   }
 }

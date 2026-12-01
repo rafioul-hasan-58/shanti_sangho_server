@@ -4,11 +4,17 @@ import {
   IsDate,
   IsEmail,
   IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 import { BloodGroup, MembershipType } from '@prisma/client';
+import {
+  SUPPORTED_LANGUAGES,
+  type PreferredLanguage,
+} from '../../../modules/members/members.utils';
 
 export class RegisterDto {
   @ApiProperty({
@@ -174,4 +180,20 @@ export class RegisterDto {
   })
   @IsDate({ message: 'dob must be a valid date' })
   dob?: Date | null;
+
+  @ApiPropertyOptional({
+    description: 'Preferred UI language ("bn" or "en")',
+    enum: SUPPORTED_LANGUAGES,
+    default: 'bn',
+    example: 'bn',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().toLowerCase() : value,
+  )
+  @IsString({ message: 'preferredLanguage must be a string' })
+  @IsIn(SUPPORTED_LANGUAGES, {
+    message: 'preferredLanguage must be either "bn" or "en"',
+  })
+  preferredLanguage?: PreferredLanguage;
 }

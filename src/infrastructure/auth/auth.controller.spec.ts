@@ -12,6 +12,7 @@ describe('AuthController', () => {
     forgotPassword: jest.Mock;
     verifyOtp: jest.Mock;
     resetPassword: jest.Mock;
+    impersonate: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -43,6 +44,15 @@ describe('AuthController', () => {
       }),
       resetPassword: jest.fn().mockResolvedValue({
         email: 'test@example.com',
+      }),
+      impersonate: jest.fn().mockResolvedValue({
+        accessToken: 'mock_access_token',
+        refreshToken: 'mock_refresh_token',
+        user: {
+          id: '1',
+          email: 'test@example.com',
+          preferredLanguage: 'bn',
+        },
       }),
     };
 
@@ -132,5 +142,14 @@ describe('AuthController', () => {
     expect(authService.resetPassword).toHaveBeenCalledWith(dto);
     expect(res.message).toBe('Password reset successfully');
     expect(res.data.email).toBe('test@example.com');
+  });
+
+  it('should call authService.impersonate on impersonate', async () => {
+    const dto = { email: 'test@example.com' };
+    const res = await controller.impersonate(dto);
+    expect(authService.impersonate).toHaveBeenCalledWith(dto.email);
+    expect(res.message).toBe('Impersonation successful!');
+    expect(res.data.accessToken).toBe('mock_access_token');
+    expect(res.data.user.preferredLanguage).toBe('bn');
   });
 });

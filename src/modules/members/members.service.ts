@@ -7,7 +7,7 @@ import {
 import { Member, Prisma, UserStatus } from '@prisma/client';
 import { MembersRepository } from './members.repository';
 import { QueryMemberDto, UpdateMemberDto, UpdateProfileDto } from './dto';
-import { sanitizeMember } from './members.utils';
+import { normalizePreferredLanguage, sanitizeMember } from './members.utils';
 import {
   QueryBuilder,
   QueryMetaResult,
@@ -114,6 +114,18 @@ export class MembersService {
     const dobValue = dto.dateOfBirth !== undefined ? dto.dateOfBirth : dto.dob;
     if (dobValue !== undefined) {
       updateData.dateOfBirth = dobValue ? new Date(dobValue) : null;
+    }
+
+    if (dto.preferredLanguage !== undefined) {
+      const normalizedLanguage = normalizePreferredLanguage(
+        dto.preferredLanguage,
+      );
+      if (!normalizedLanguage) {
+        throw new BadRequestException(
+          'preferredLanguage must be either "bn" or "en"',
+        );
+      }
+      updateData.preferredLanguage = normalizedLanguage;
     }
 
     return updateData;

@@ -3,6 +3,7 @@ import {
   BadRequestException,
   NotFoundException,
   UnauthorizedException,
+  ValidationPipe,
 } from '@nestjs/common';
 import {
   AuthProvider,
@@ -14,6 +15,7 @@ import {
 } from '@prisma/client';
 import { MembersService } from './members.service';
 import { MembersRepository } from './members.repository';
+import { UpdateMemberDto, UpdateProfileDto } from './dto';
 
 describe('MembersService', () => {
   let service: MembersService;
@@ -51,6 +53,7 @@ describe('MembersService', () => {
     phoneVerified: false,
     adminVerified: false,
     dateOfBirth: null,
+    preferredLanguage: 'bn',
     googleId: null,
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -192,6 +195,44 @@ describe('MembersService', () => {
         dateOfBirth: birthDate,
       });
       expect(result.dateOfBirth).toEqual(birthDate);
+    });
+
+    it('should update preferredLanguage independently and normalize case', async () => {
+      repository.findById.mockResolvedValue(mockMember);
+      repository.update.mockResolvedValue({
+        ...mockMember,
+        preferredLanguage: 'en',
+      });
+
+      const result = await service.updateProfile(mockMember.id, {
+        preferredLanguage: 'EN' as unknown as 'en',
+      });
+
+      expect(repository.update).toHaveBeenCalledWith(mockMember.id, {
+        preferredLanguage: 'en',
+      });
+      expect(result.preferredLanguage).toBe('en');
+    });
+
+    it('should reject invalid preferredLanguage values', async () => {
+      repository.findById.mockResolvedValue(mockMember);
+
+      await expect(
+        service.updateProfile(mockMember.id, {
+          preferredLanguage: 'fr' as unknown as 'en',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should default missing preferredLanguage on legacy member records to bn', async () => {
+      repository.findById.mockResolvedValue({
+        ...mockMember,
+        preferredLanguage: undefined as unknown as string,
+      });
+
+      const profile = await service.getProfile(mockMember.id);
+
+      expect(profile.preferredLanguage).toBe('bn');
     });
 
     it('should throw BadRequestException if trimmed fullName is shorter than 2 characters', async () => {
@@ -496,6 +537,44 @@ describe('MembersService', () => {
 
       await expect(
         service.deleteMember(mockMember.id, mockMember.id),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('preferredLanguage DTO validation', () => {
+    const validationPipe = new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    });
+
+    it('should normalize case-insensitive bn/en in UpdateProfileDto and UpdateMemberDto', async () => {
+      const profileDto = (await validationPipe.transform(
+        { preferredLanguage: ' EN ' },
+        { type: 'body', metatype: UpdateProfileDto },
+      )) as UpdateProfileDto;
+      expect(profileDto.preferredLanguage).toBe('en');
+
+      const memberDto = (await validationPipe.transform(
+        { preferredLanguage: 'BN' },
+        { type: 'body', metatype: UpdateMemberDto },
+      )) as UpdateMemberDto;
+      expect(memberDto.preferredLanguage).toBe('bn');
+    });
+
+    it('should reject values other than bn or en with 400 BadRequestException', async () => {
+      await expect(
+        validationPipe.transform(
+          { preferredLanguage: 'fr' },
+          { type: 'body', metatype: UpdateProfileDto },
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        validationPipe.transform(
+          { preferredLanguage: null },
+          { type: 'body', metatype: UpdateMemberDto },
+        ),
       ).rejects.toThrow(BadRequestException);
     });
   });
