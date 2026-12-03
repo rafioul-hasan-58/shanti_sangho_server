@@ -22,6 +22,7 @@ import crypto from 'crypto';
 import { MembersRepository } from '../../modules/members/members.repository';
 import {
   normalizePreferredLanguage,
+  resolveCoordinatePair,
   sanitizeMember,
 } from '../../modules/members/members.utils';
 import { MailService } from '../mail/mail.service';
@@ -201,6 +202,11 @@ export class AuthService {
       preferredLanguage = normalizedLanguage;
     }
 
+    const coordinates = resolveCoordinatePair(
+      payload.latitude,
+      payload.longitude,
+    );
+
     const user = await this.membersRepository.create({
       fullName,
       email,
@@ -214,6 +220,8 @@ export class AuthService {
       profession: payload.profession || null,
       village: payload.village || null,
       currentLocation: payload.currentLocation || null,
+      latitude: coordinates.latitude ?? null,
+      longitude: coordinates.longitude ?? null,
       whatsappNumber: payload.whatsappNumber || null,
       membershipType,
       facebookProfile: payload.facebookProfile || null,

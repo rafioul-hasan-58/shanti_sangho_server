@@ -45,6 +45,8 @@ describe('MembersService', () => {
     profession: null,
     village: null,
     currentLocation: null,
+    latitude: null,
+    longitude: null,
     whatsappNumber: null,
     membershipType: MembershipType.PERMANENT,
     facebookProfile: null,
@@ -96,7 +98,31 @@ describe('MembersService', () => {
       expect(repository.findById).toHaveBeenCalledWith(mockMember.id);
       expect(profile.id).toBe(mockMember.id);
       expect(profile.email).toBe(mockMember.email);
+      expect(profile.latitude).toBeNull();
+      expect(profile.longitude).toBeNull();
       expect('password' in profile).toBe(false);
+    });
+
+    it('should normalize missing latitude and longitude on legacy records to null and preserve 0', async () => {
+      repository.findById.mockResolvedValueOnce({
+        ...mockMember,
+        latitude: undefined as unknown as number | null,
+        longitude: undefined as unknown as number | null,
+      });
+
+      const legacyProfile = await service.getProfile(mockMember.id);
+      expect(legacyProfile.latitude).toBeNull();
+      expect(legacyProfile.longitude).toBeNull();
+
+      repository.findById.mockResolvedValueOnce({
+        ...mockMember,
+        latitude: 0,
+        longitude: 0,
+      });
+
+      const zeroProfile = await service.getProfile(mockMember.id);
+      expect(zeroProfile.latitude).toBe(0);
+      expect(zeroProfile.longitude).toBe(0);
     });
 
     it('should throw NotFoundException if member does not exist', async () => {
@@ -347,6 +373,8 @@ describe('MembersService', () => {
 
       expect(repository.findById).toHaveBeenCalledWith(mockMember.id);
       expect(result.id).toBe(mockMember.id);
+      expect(result.latitude).toBeNull();
+      expect(result.longitude).toBeNull();
       expect('password' in result).toBe(false);
     });
 
@@ -576,6 +604,209 @@ describe('MembersService', () => {
           { type: 'body', metatype: UpdateMemberDto },
         ),
       ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('location coordinates handling and validation', () => {
+    const validationPipe = new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    });
+
+    it('should set latitude and longitude together on updateProfile', async () => {
+      repository.findById.mockResolvedValue(mockMember);
+      repository.update.mockResolvedValue({
+        ...mockMember,
+        currentLocation: 'Dhaka, Bangladesh',
+        latitude: 23.8103,
+        longitude: 90.4125,
+      });
+
+      const result = await service.updateProfile(mockMember.id, {
+        currentLocation: 'Dhaka, Bangladesh',
+        latitude: 23.8103,
+        longitude: 90.4125,
+      });
+
+      expect(repository.update).toHaveBeenCalledWith(mockMember.id, {
+        currentLocation: 'Dhaka, Bangladesh',
+        latitude: 23.8103,
+        longitude: 90.4125,
+      });
+      expect(result.latitude).toBe(23.8103);
+      expect(result.longitude).toBe(90.4125);
+    });
+
+    it('should allow setting 0 coordinates on updateProfile', async () => {
+      repository.findById.mockResolvedValue(mockMember);
+      repository.update.mockResolvedValue({
+        ...mockMember,
+        latitude: 0,
+        longitude: 0,
+      });
+
+      const result = await service.updateProfile(mockMember.id, {
+        latitude: 0,
+        longitude: 0,
+      });
+
+      expect(repository.update).toHaveBeenCalledWith(mockMember.id, {
+        latitude: 0,
+        longitude: 0,
+      });
+      expect(result.latitude).toBe(0);
+      expect(result.longitude).toBe(0);
+    });
+
+    it('should clear latitude and longitude when both are set to null', async () => {
+      repository.findById.mockResolvedValue({
+        ...mockMember,
+        latitude: 23.8103,
+        longitude: 90.4125,
+      });
+      repository.update.mockResolvedValue({
+        ...mockMember,
+        latitude: null,
+        longitude: null,
+      });
+
+      const result = await service.updateProfile(mockMember.id, {
+        latitude: null,
+        longitude: null,
+      });
+
+      expect(repository.update).toHaveBeenCalledWith(mockMember.id, {
+        latitude: null,
+        longitude: null,
+      });
+      expect(result.latitude).toBeNull();
+      expect(result.longitude).toBeNull();
+    });
+
+    it('should allow updating one coordinate when the other is already paired on the member', async () => {
+      repository.findById.mockResolvedValue({
+        ...mockMember,
+        latitude: 23.8103,
+        longitude: 90.4125,
+      });
+      repository.update.mockResolvedValue({
+        ...mockMember,
+        latitude: 24.0,
+        longitude: 90.4125,
+      });
+
+      const result = await service.updateProfile(mockMember.id, {
+        latitude: 24.0,
+      });
+
+      expect(repository.update).toHaveBeenCalledWith(mockMember.id, {
+        latitude: 24.0,
+      });
+      expect(result.latitude).toBe(24.0);
+      expect(result.longitude).toBe(90.4125);
+    });
+
+    it('should throw BadRequestException for partial or mismatched coordinate pairs', async () => {
+      repository.findById.mockResolvedValue(mockMember);
+
+      await expect(
+        service.updateProfile(mockMember.id, { latitude: 23.8103 }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.updateProfile(mockMember.id, { longitude: 90.4125 }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.updateProfile(mockMember.id, {
+          latitude: 23.8103,
+          longitude: null,
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      repository.findById.mockResolvedValue({
+        ...mockMember,
+        latitude: 23.8103,
+        longitude: 90.4125,
+      });
+
+      await expect(
+        service.updateProfile(mockMember.id, { latitude: null }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.updateProfile(mockMember.id, {
+          latitude: 24.0,
+          longitude: null,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should enforce pair consistency and coordinate updates in updateMember (admin)', async () => {
+      const actorId = '64a1b2c3d4e5f67890123499';
+      repository.findById.mockResolvedValue(mockMember);
+      repository.update.mockResolvedValue({
+        ...mockMember,
+        latitude: 23.8103,
+        longitude: 90.4125,
+      });
+
+      const updated = await service.updateMember(
+        mockMember.id,
+        { latitude: 23.8103, longitude: 90.4125 },
+        actorId,
+      );
+      expect(updated.latitude).toBe(23.8103);
+      expect(updated.longitude).toBe(90.4125);
+
+      await expect(
+        service.updateMember(mockMember.id, { latitude: 23.8103 }, actorId),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should validate latitude and longitude via ValidationPipe on UpdateProfileDto and UpdateMemberDto', async () => {
+      const validProfileDto = (await validationPipe.transform(
+        {
+          currentLocation: 'Dhaka, Bangladesh',
+          latitude: 23.8103,
+          longitude: 90.4125,
+        },
+        { type: 'body', metatype: UpdateProfileDto },
+      )) as UpdateProfileDto;
+      expect(validProfileDto.latitude).toBe(23.8103);
+      expect(validProfileDto.longitude).toBe(90.4125);
+
+      const clearMemberDto = (await validationPipe.transform(
+        { latitude: null, longitude: null },
+        { type: 'body', metatype: UpdateMemberDto },
+      )) as UpdateMemberDto;
+      expect(clearMemberDto.latitude).toBeNull();
+      expect(clearMemberDto.longitude).toBeNull();
+
+      const boundaryDto = (await validationPipe.transform(
+        { latitude: -90, longitude: 180 },
+        { type: 'body', metatype: UpdateProfileDto },
+      )) as UpdateProfileDto;
+      expect(boundaryDto.latitude).toBe(-90);
+      expect(boundaryDto.longitude).toBe(180);
+
+      for (const invalidPayload of [
+        { latitude: 90.1, longitude: 90 },
+        { latitude: -90.1, longitude: 90 },
+        { latitude: 23.8, longitude: 180.1 },
+        { latitude: 23.8, longitude: -180.1 },
+        { latitude: '23.8103', longitude: 90.4125 },
+        { latitude: Number.NaN, longitude: 90.4125 },
+        { latitude: Number.POSITIVE_INFINITY, longitude: 90.4125 },
+      ]) {
+        await expect(
+          validationPipe.transform(invalidPayload, {
+            type: 'body',
+            metatype: UpdateProfileDto,
+          }),
+        ).rejects.toThrow(BadRequestException);
+      }
     });
   });
 });

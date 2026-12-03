@@ -30,6 +30,8 @@ model Member {
   profession      String?
   village         String?
   currentLocation String?
+  latitude        Float?
+  longitude       Float?
   whatsappNumber  String?
   membershipType  MembershipType @default(PERMANENT)
   facebookProfile String?

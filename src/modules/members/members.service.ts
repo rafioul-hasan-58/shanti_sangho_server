@@ -7,7 +7,11 @@ import {
 import { Member, Prisma, UserStatus } from '@prisma/client';
 import { MembersRepository } from './members.repository';
 import { QueryMemberDto, UpdateMemberDto, UpdateProfileDto } from './dto';
-import { normalizePreferredLanguage, sanitizeMember } from './members.utils';
+import {
+  normalizePreferredLanguage,
+  resolveCoordinatePair,
+  sanitizeMember,
+} from './members.utils';
 import {
   QueryBuilder,
   QueryMetaResult,
@@ -78,6 +82,7 @@ export class MembersService {
   // Map shared profile fields from DTO into a Prisma update payload.
   private buildProfileUpdateData(
     dto: UpdateProfileDto,
+    existing?: Pick<Member, 'latitude' | 'longitude'>,
   ): Prisma.MemberUpdateInput {
     const updateData: Prisma.MemberUpdateInput = {};
 
@@ -128,6 +133,18 @@ export class MembersService {
       updateData.preferredLanguage = normalizedLanguage;
     }
 
+    const coordinates = resolveCoordinatePair(
+      dto.latitude,
+      dto.longitude,
+      existing,
+    );
+    if (coordinates.latitude !== undefined) {
+      updateData.latitude = coordinates.latitude;
+    }
+    if (coordinates.longitude !== undefined) {
+      updateData.longitude = coordinates.longitude;
+    }
+
     return updateData;
   }
 
@@ -140,7 +157,7 @@ export class MembersService {
   // Update the authenticated member's profile fields.
   async updateProfile(memberId: string, dto: UpdateProfileDto) {
     const existing = await this.findActiveMemberOrThrow(memberId);
-    const updateData = this.buildProfileUpdateData(dto);
+    const updateData = this.buildProfileUpdateData(dto, existing);
 
     if (Object.keys(updateData).length === 0) {
       return sanitizeMember(existing);
@@ -197,7 +214,7 @@ export class MembersService {
   // Update member by admin
   async updateMember(memberId: string, dto: UpdateMemberDto, actorId?: string) {
     const existing = await this.findMemberByIdOrThrow(memberId);
-    const updateData = this.buildProfileUpdateData(dto);
+    const updateData = this.buildProfileUpdateData(dto, existing);
 
     if (dto.role !== undefined) {
       if (actorId && existing.id === actorId && dto.role !== existing.role) {

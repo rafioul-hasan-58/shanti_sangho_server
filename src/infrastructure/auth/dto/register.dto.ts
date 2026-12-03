@@ -5,8 +5,11 @@ import {
   IsEmail,
   IsEnum,
   IsIn,
+  IsNumber,
   IsOptional,
   IsString,
+  Max,
+  Min,
   MinLength,
   ValidateIf,
 } from 'class-validator';
@@ -120,6 +123,40 @@ export class RegisterDto {
   @IsOptional()
   @IsString()
   currentLocation?: string;
+
+  @ApiPropertyOptional({
+    description: 'Latitude coordinate (-90 to 90), or null to clear',
+    example: 23.8103,
+    nullable: true,
+    minimum: -90,
+    maximum: 90,
+    type: Number,
+  })
+  @IsOptional()
+  @IsNumber(
+    { allowNaN: false, allowInfinity: false },
+    { message: 'latitude must be a valid finite number' },
+  )
+  @Min(-90, { message: 'latitude must not be less than -90' })
+  @Max(90, { message: 'latitude must not be greater than 90' })
+  latitude?: number | null;
+
+  @ApiPropertyOptional({
+    description: 'Longitude coordinate (-180 to 180), or null to clear',
+    example: 90.4125,
+    nullable: true,
+    minimum: -180,
+    maximum: 180,
+    type: Number,
+  })
+  @IsOptional()
+  @IsNumber(
+    { allowNaN: false, allowInfinity: false },
+    { message: 'longitude must be a valid finite number' },
+  )
+  @Min(-180, { message: 'longitude must not be less than -180' })
+  @Max(180, { message: 'longitude must not be greater than 180' })
+  longitude?: number | null;
 
   @ApiPropertyOptional({
     description: 'WhatsApp number',

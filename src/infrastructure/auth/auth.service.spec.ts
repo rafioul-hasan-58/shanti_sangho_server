@@ -8,7 +8,9 @@ import {
   ConflictException,
   NotFoundException,
   UnauthorizedException,
+  ValidationPipe,
 } from '@nestjs/common';
+import { RegisterDto } from './dto';
 import {
   Role,
   UserStatus,
@@ -52,6 +54,8 @@ describe('AuthService', () => {
     profession: null,
     village: null,
     currentLocation: null,
+    latitude: null,
+    longitude: null,
     whatsappNumber: null,
     membershipType: MembershipType.PERMANENT,
     facebookProfile: null,
@@ -136,7 +140,85 @@ describe('AuthService', () => {
       expect(result.accessToken).toBe('mock_jwt_token');
       expect(result.refreshToken).toBe('mock_jwt_token');
       expect(result.user.preferredLanguage).toBe('bn');
+      expect(result.user.latitude).toBeNull();
+      expect(result.user.longitude).toBeNull();
       expect('password' in result.user).toBe(false);
+    });
+
+    it('should persist and return coordinates when registering with valid pair', async () => {
+      usersRepository.findByEmail.mockResolvedValue(null);
+      usersRepository.create.mockResolvedValue({
+        ...mockUser,
+        currentLocation: 'Dhaka, Bangladesh',
+        latitude: 23.8103,
+        longitude: 90.4125,
+      });
+
+      const result = await service.register({
+        fullName: 'Test User',
+        email: 'test@example.com',
+        password: 'password123',
+        currentLocation: 'Dhaka, Bangladesh',
+        latitude: 23.8103,
+        longitude: 90.4125,
+      });
+
+      expect(usersRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          latitude: 23.8103,
+          longitude: 90.4125,
+        }),
+      );
+      expect(result.user.latitude).toBe(23.8103);
+      expect(result.user.longitude).toBe(90.4125);
+    });
+
+    it('should throw BadRequestException if only one coordinate is provided on register', async () => {
+      usersRepository.findByEmail.mockResolvedValue(null);
+
+      await expect(
+        service.register({
+          fullName: 'Test User',
+          email: 'test@example.com',
+          password: 'password123',
+          latitude: 23.8103,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should validate latitude and longitude on RegisterDto via ValidationPipe', async () => {
+      const validationPipe = new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      });
+
+      const validDto = (await validationPipe.transform(
+        {
+          fullName: 'Test User',
+          email: 'test@example.com',
+          password: 'password123',
+          latitude: 23.8103,
+          longitude: 90.4125,
+        },
+        { type: 'body', metatype: RegisterDto },
+      )) as RegisterDto;
+
+      expect(validDto.latitude).toBe(23.8103);
+      expect(validDto.longitude).toBe(90.4125);
+
+      await expect(
+        validationPipe.transform(
+          {
+            fullName: 'Test User',
+            email: 'test@example.com',
+            password: 'password123',
+            latitude: 95,
+            longitude: 90.4125,
+          },
+          { type: 'body', metatype: RegisterDto },
+        ),
+      ).rejects.toThrow(BadRequestException);
     });
 
     it('should normalize preferredLanguage when registering', async () => {
@@ -191,6 +273,8 @@ describe('AuthService', () => {
       expect(result.refreshToken).toBe('mock_jwt_token');
       expect(result.user.id).toBe(mockUser.id);
       expect(result.user.preferredLanguage).toBe('bn');
+      expect(result.user.latitude).toBeNull();
+      expect(result.user.longitude).toBeNull();
       expect('password' in result.user).toBe(false);
     });
 
@@ -255,6 +339,8 @@ describe('AuthService', () => {
       expect(result.accessToken).toBe('mock_jwt_token');
       expect(result.refreshToken).toBe('mock_jwt_token');
       expect(result.user.preferredLanguage).toBe('bn');
+      expect(result.user.latitude).toBeNull();
+      expect(result.user.longitude).toBeNull();
       expect('password' in result.user).toBe(false);
     });
 
@@ -324,6 +410,8 @@ describe('AuthService', () => {
       expect(result.refreshToken).toBe('mock_jwt_token');
       expect(result.user.email).toBe('test@example.com');
       expect(result.user.preferredLanguage).toBe('bn');
+      expect(result.user.latitude).toBeNull();
+      expect(result.user.longitude).toBeNull();
     });
 
     it('should throw UnauthorizedException if refresh token is missing', async () => {
@@ -526,6 +614,8 @@ describe('AuthService', () => {
       expect(result.accessToken).toBe('mock_jwt_token');
       expect(result.refreshToken).toBe('mock_jwt_token');
       expect(result.user.preferredLanguage).toBe('en');
+      expect(result.user.latitude).toBeNull();
+      expect(result.user.longitude).toBeNull();
       expect('password' in result.user).toBe(false);
     });
 
