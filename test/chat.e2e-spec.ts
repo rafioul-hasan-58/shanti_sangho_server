@@ -155,6 +155,30 @@ describe('ChatController (e2e)', () => {
     expect(body.data.role).toBe('assistant');
   });
 
+  it('/api/v1/chatbot (POST) - Works without failing even when invalid bearer token is sent', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/chatbot')
+      .set('Authorization', 'Bearer invalid_or_expired_token')
+      .send({
+        message: 'What are the opening hours of the club?',
+      })
+      .expect(200);
+
+    const body = res.body as {
+      success: boolean;
+      statusCode: number;
+      data: {
+        sessionId: string;
+        message: string;
+        role: string;
+      };
+    };
+
+    expect(body.success).toBe(true);
+    expect(body.statusCode).toBe(200);
+    expect(body.data.role).toBe('assistant');
+  });
+
   it('/api/v1/chat (POST) - Rejects empty message with 400 Bad Request', async () => {
     await request(app.getHttpServer())
       .post('/api/v1/chat')

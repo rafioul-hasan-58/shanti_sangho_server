@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { JwtModule } from '@nestjs/jwt';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { ClubInfoModule } from '../../infrastructure/club-info/club-info.module';
 import { MembersModule } from '../members';
@@ -21,7 +20,6 @@ import { ToolsRegistry } from './tools/tools.registry';
     PrismaModule,
     ClubInfoModule,
     MembersModule,
-    JwtModule,
     ThrottlerModule.forRoot([
       {
         name: 'anonymous',
